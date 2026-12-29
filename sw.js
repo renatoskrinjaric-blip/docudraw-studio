@@ -1,4 +1,4 @@
-const CACHE_NAME = "docudraw-pwa-v1";
+const CACHE_NAME = "docudraw-pwa-v2";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -26,6 +26,21 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const isDoc = event.request.mode === "navigate" || event.request.destination === "document";
+  if (isDoc) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match("./index.html"))
+    );
+    return;
+  }
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

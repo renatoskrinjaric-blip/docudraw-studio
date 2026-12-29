@@ -2797,6 +2797,28 @@
         if (bh) bh.classList.toggle("active", !isVert);
       }
 
+
+      function applyZoomOnly() {
+        const doc = getDoc();
+        if (!doc) return;
+        const { w, h } = getPageDims(doc);
+        const zoom = state.zoom;
+        const ruler = document.getElementById("docRulerInner");
+        if (ruler) ruler.style.width = Math.round(w * zoom) + "px";
+        document.querySelectorAll(".paper-wrapper").forEach(wrap => {
+          wrap.style.width = Math.round(w * zoom) + "px";
+          wrap.style.height = Math.round(h * zoom) + "px";
+        });
+        document.querySelectorAll(".paper-sheet").forEach(sheet => {
+          sheet.style.transform = `scale(${zoom})`;
+        });
+        const zr = document.getElementById("zoomRange");
+        const zl = document.getElementById("zoomLabel");
+        if (zr) zr.value = Math.round(zoom * 100);
+        if (zl) zl.textContent = Math.round(zoom * 100) + "%";
+        applyPageFlow();
+      }
+
       // Main Pages Renderer
       function renderPages() {
         const doc = getDoc();
@@ -4122,7 +4144,7 @@
           if (val === "fit") {
             state.zoom = computeFitZoom(1.25);
           } else state.zoom = Math.max(0.34, Math.min(1.6, Number(val)));
-          renderPages();
+          applyZoomOnly();
           document.getElementById("pagesViewport").scrollLeft = 0;
         };
         document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => setZoom(b.dataset.zoom)));
@@ -4224,6 +4246,11 @@
         } catch (e) {}
 
         // Auto-fit page width on narrow viewports / when page would overflow right
+        let lastWinWidth = window.innerWidth;
+        const isEditingText = () => {
+          const ae = document.activeElement;
+          return !!(ae && (ae.isContentEditable || ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT"));
+        };
         const autoFitIfNeeded = () => {
           const vp = document.getElementById("pagesViewport");
           if (!vp || !vp.clientWidth) return;
@@ -4232,7 +4259,7 @@
           const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
           if (window.innerWidth < 900 || Math.round(w * state.zoom) > vp.clientWidth - padX) {
             state.zoom = computeFitZoom(1.0);
-            renderPages();
+            applyZoomOnly();
             vp.scrollLeft = 0;
           } else {
             applyPageFlow();
@@ -4240,9 +4267,17 @@
         };
         requestAnimationFrame(() => requestAnimationFrame(autoFitIfNeeded));
         window.addEventListener("resize", () => {
-          if (window.innerWidth < 900) {
+          const curW = window.innerWidth;
+          const widthChanged = Math.abs(curW - lastWinWidth) >= 8;
+          lastWinWidth = curW;
+          // Ignore height-only resizes (e.g. Android/iOS soft keyboard opening) so focus is NEVER lost!
+          if (!widthChanged || isEditingText()) {
+            applyPageFlow();
+            return;
+          }
+          if (curW < 900) {
             state.zoom = computeFitZoom(1.0);
-            renderPages();
+            applyZoomOnly();
           } else {
             applyPageFlow();
           }
@@ -4276,12 +4311,12 @@
         // Auto-fit sheet width smoothly on mobile rotation
         window.addEventListener("orientationchange", () => {
           setTimeout(() => {
-            if (window.innerWidth < 860) {
+            if (window.innerWidth < 900) {
               state.zoom = computeFitZoom(1.0);
-              renderPages();
+              applyZoomOnly();
               document.getElementById("pagesViewport").scrollLeft = 0;
             }
-          }, 180);
+          }, 220);
         });
       }
 
